@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  businessProfile BusinessProfile?
+  appSettings     AppSettings?
+  clients         Client[]
+  invoices        Invoice[]
+  payments        Payment[]
+  activities      ActivityLog[]
+}
+
+model BusinessProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  name                String   @default("Acme Studio")
+  logoDataUrl         String?
+  address             String   @default("")
+  email               String   @default("")
+  phone               String   @default("")
+  website             String   @default("")
+  taxId               String   @default("")
+  gstEnabled          Boolean  @default(false)
+  gstin               String   @default("")
+  stateCode           String   @default("")
+  defaultCurrency     String   @default("USD")
+  defaultTaxRate      Float    @default(0)
+  defaultPaymentTerms String   @default("Net 30")
+  invoicePrefix       String   @default("INV-")
+  nextInvoiceNumber   Int      @default(1001)
+  paymentInstructions String   @default("")
+  defaultNotes        String   @default("Thank you for your business.")
+  defaultTerms        String   @default("Payment is due within the specified terms.")
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AppSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  theme              String   @default("light") // light | dark | system
+  defaultTemplate    String   @default("modern") // minimal | modern | corporate | creative | professional
+  defaultAccentColor String   @default("#2563EB")
+  pageSize           String   @default("A4") // A4 | LETTER
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Client {
+  id             String   @id @default(cuid())
+  userId         String
+  name           String
+  company        String   @default("")
+  email          String   @default("")
+  phone          String   @default("")
+  billingAddress String   @default("")
+  taxId          String   @default("")
+  stateCode      String   @default("")
+  notes          String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invoices Invoice[]
+
+  @@index([userId])
+  @@index([userId, name])
+}
+
+model Invoice {
+  id                    String    @id @default(cuid())
+  userId                String
+  clientId              String?
+  invoiceNumber         String
+  status                String    @default("DRAFT") // DRAFT | SENT | PAID | OVERDUE | PARTIAL
+  issueDate             DateTime
+  dueDate               DateTime
+  paymentTerms          String    @default("Net 30")
+  currency              String    @default("USD")
+  poNumber              String    @default("")
+  referenceNumber       String    @default("")
+  templateId            String    @default("modern")
+  accentColor           String    @default("#2563EB")
+  businessSnapshot      String    @default("{}") // JSON snapshot of BusinessSnapshot
+  clientSnapshot        String    @default("{}") // JSON snapshot of ClientSnapshot
+  gstMode               String    @default("none") // none | intrastate | interstate
+  overallDiscountType   String    @default("percentage") // percentage | fixed
+  overallDiscountValue  Float     @default(0)
+  shippingAmount        Float     @default(0)
+  subtotal              Float     @default(0)
+  itemDiscountTotal     Float     @default(0)
+  overallDiscountAmount Float     @default(0)
+  taxTotal              Float     @default(0)
+  cgstTotal             Float     @default(0)
+  sgstTotal             Float     @default(0)
+  igstTotal             Float     @default(0)
+  total                 Float     @default(0)
+  amountPaid            Float     @default(0)
+  balanceDue            Float     @default(0)
+  notes                 String    @default("")
+  terms                 String    @default("")
+  paymentInstructions   String    @default("")
+  footerText            String    @default("")
+  sentAt                DateTime?
+  paidAt                DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client     Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  items      InvoiceItem[]
+  payments   Payment[]
+  activities ActivityLog[]
+
+  @@unique([userId, invoiceNumber])
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@index([clientId])
+}
+
+model InvoiceItem {
+  id              String  @id @default(cuid())
+  invoiceId       String
+  sortOrder       Int     @default(0)
+  name            String
+  description     String  @default("")
+  quantity        Float   @default(1)
+  unitPrice       Float   @default(0)
+  discountPercent Float   @default(0)
+  taxRate         Float   @default(0)
+  lineSubtotal    Float   @default(0)
+  lineDiscount    Float   @default(0)
+  lineTax         Float   @default(0)
+  lineTotal       Float   @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, sortOrder])
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  invoiceId String
+  userId    String
+  amount    Float
+  method    String   @default("Bank Transfer")
+  reference String   @default("")
+  paidAt    DateTime @default(now())
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([userId])
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String
+  invoiceId   String?
+  action      String
+  description String
+  createdAt   DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
